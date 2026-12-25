@@ -38,10 +38,47 @@
   .l{flex:1;color:var(--muted)}
   .t{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
   @keyframes in{from{opacity:0;transform:translateY(8px)}}
-  @media (prefers-reduced-motion:reduce){li{animation:none}}
+
+  /* дизайн и анимации */
+  body{overflow-x:hidden}
+  main{position:relative;z-index:1}
+  .bg{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+  .bg i{position:absolute;width:340px;height:340px;border-radius:50%;opacity:.38;animation:float 12s ease-in-out infinite alternate}
+  .bg i:nth-child(1){top:-140px;left:-130px;background:radial-gradient(circle,#7c5cff,transparent 70%)}
+  .bg i:nth-child(2){top:30%;right:-190px;background:radial-gradient(circle,#e05cff,transparent 70%);animation-delay:-5s}
+  .bg i:nth-child(3){bottom:-170px;left:-60px;background:radial-gradient(circle,#2fb8ff,transparent 70%);animation-delay:-9s}
+  @keyframes float{to{transform:translate(60px,50px) scale(1.2)}}
+  h1{background:linear-gradient(90deg,#fff,#b9a6ff,#f0a6ff,#fff);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 7s linear infinite}
+  @keyframes shine{to{background-position:-300% 0}}
+  .panel,li{background:linear-gradient(160deg,#ffffff12,#ffffff05),#1a1d27d9;border-color:#ffffff17;box-shadow:0 12px 30px #0005}
+  h1,.sub,.panel{animation-fill-mode:both}
+  .sub{animation:in .6s .1s both}
+  #form{animation:in .6s .2s both}
+  .time input{transition:border-color .2s,box-shadow .2s,transform .2s}
+  .time input:focus{box-shadow:0 0 0 4px #7c5cff40;transform:translateY(-2px)}
+  .time.bad{animation:shake .4s}
+  @keyframes shake{25%{transform:translateX(-9px)}50%{transform:translateX(7px)}75%{transform:translateX(-4px)}}
+  .colon{animation:blink 1.4s ease-in-out infinite}
+  @keyframes blink{50%{opacity:.25}}
+  button{transition:transform .15s,background-color .25s,color .25s,border-color .25s}
+  .chips button.on{background:#7c5cff33;border-color:var(--accent);color:#fff}
+  .go{position:relative;overflow:hidden}
+  .go::after{content:"";position:absolute;top:0;bottom:0;left:-40%;width:30%;background:linear-gradient(90deg,transparent,#ffffff66,transparent);transform:skewX(-20deg);animation:sweep 3.2s ease-in-out infinite}
+  @keyframes sweep{55%,100%{left:130%}}
+  #result .panel{animation:in .45s both}
+  .fill{position:absolute;inset:0;border-radius:8px;background:linear-gradient(90deg,var(--accent),#e05cff);transform-origin:left;animation:grow 1.2s linear both}
+  @keyframes grow{from{transform:scaleX(0)}}
+  .dot{animation:pop .5s cubic-bezier(.3,1.8,.5,1) both}
+  .dot::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid #c4b5ff;animation:ring 1.8s ease-out infinite;animation-delay:inherit}
+  @keyframes pop{from{transform:translate(-50%,-50%) scale(0)}}
+  @keyframes ring{from{opacity:.9}to{opacity:0;transform:scale(2.4)}}
+  li{animation:card .5s cubic-bezier(.2,.9,.3,1.2) both}
+  @keyframes card{from{opacity:0;transform:translateX(40px) scale(.95)}}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
 <main>
   <h1>Баннеры в ролике</h1>
   <p class="sub">Укажите длину ролика, и я покажу таймкоды</p>
@@ -87,7 +124,33 @@ const fmt = s => {
 const $ = id => document.getElementById(id);
 const min = $('min'), sec = $('sec');
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// таймкоды «набегают» от нуля до своего значения
+function countUp() {
+  if (calm) return;
+  document.querySelectorAll('.t').forEach((el, i) => {
+    const target = +el.dataset.t, start = performance.now() + 200 + Math.min(i, 10) * 110;
+    el.textContent = fmt(0);
+    const step = now => {
+      const k = Math.min(Math.max((now - start) / 700, 0), 1);
+      el.textContent = fmt(Math.round(target * (1 - (1 - k) ** 3)));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+// подсветка кнопки быстрого выбора, совпадающей с введённым временем
+function markChip() {
+  const s = +min.value * 60 + +sec.value;
+  document.querySelectorAll('[data-s]').forEach(b => b.classList.toggle('on', +b.dataset.s === s));
+}
+
 function calculate() {
+  markChip();
+  $('time').classList.remove('bad');
+  void $('time').offsetWidth;            // чтобы тряска при ошибке повторялась
   const m = min.value.trim(), s = sec.value.trim();
   const ok = /^\d*$/.test(m) && /^\d*$/.test(s) && (+s < 60 || m === '') && (+m * 60 + +s) > 0 && (+m * 60 + +s) <= 36000;
   $('time').classList.toggle('bad', !ok);
@@ -98,11 +161,13 @@ function calculate() {
   $('result').innerHTML = `
     <div class="panel">
       <div class="head"><span>Баннеров: ${times.length}</span><span>ролик ${fmt(length)}</span></div>
-      <div class="track">${times.map(t => `<i class="dot" style="left:${t / length * 100}%"></i>`).join('')}</div>
+      <div class="track"><b class="fill"></b>${times.map(t => `<i class="dot" style="left:${t / length * 100}%;animation-delay:${(t / length * 1.2).toFixed(2)}s"></i>`).join('')}</div>
       <div class="ends"><span>0:00</span><span>${fmt(length)}</span></div>
     </div>
-    <ul>${times.map((t, i) => `<li style="animation-delay:${Math.min(i, 8) * 50}ms"><span class="n">${i + 1}</span><span class="l">Баннер</span><span class="t">${fmt(t)}</span></li>`).join('')}</ul>`;
+    <ul>${times.map((t, i) => `<li style="animation-delay:${200 + Math.min(i, 10) * 110}ms"><span class="n">${i + 1}</span><span class="l">Баннер</span><span class="t" data-t="${t}">${fmt(t)}</span></li>`).join('')}</ul>`;
+  countUp();
   tg?.HapticFeedback?.notificationOccurred('success');
+  $('result').scrollIntoView({behavior: calm ? 'auto' : 'smooth', block: 'nearest'});
 }
 
 $('form').addEventListener('submit', e => { e.preventDefault(); document.activeElement.blur(); calculate(); });
@@ -111,7 +176,7 @@ document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
   min.value = Math.floor(s / 60); sec.value = String(s % 60).padStart(2, '0');
   calculate();
 });
-[min, sec].forEach(i => i.addEventListener('input', () => i.value = i.value.replace(/\D/g, '')));
+[min, sec].forEach(i => i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, ''); markChip(); }));
 </script>
 </body>
 </html>
